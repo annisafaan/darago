@@ -4,7 +4,7 @@
 // ==========================================
 session_start();
 
-// Fitur deteksi logout internal untuk menghancurkan session secara bersih
+// Fitur deteksi logout internal
 if (isset($_GET['action']) && $_GET['action'] === 'logout') {
     session_unset();
     session_destroy();
@@ -25,24 +25,16 @@ if (!$conn) {
 $login_error = "";
 $register_msg = "";
 $checkout_success = false;
-
-// Cek status session aktif agar jika di-refresh halaman otomatis mempertahankan view customer
-if (isset($_SESSION['role']) && $_SESSION['role'] === 'user') {
-    $initial_view = "customer";
-} else {
-    $initial_view = "login"; // Default jika belum login
-}
+$initial_view = "login"; // Default halaman awal
 
 // --- LOGIKA LOGIN USER & ADMIN ---
 if (isset($_POST['action_login'])) {
     $email = mysqli_real_escape_string($conn, $_POST['email']);
     $password = $_POST['password'];
 
-    // REVISI: Cek Role Admin Khusus dengan pencocokan Email & Password
-    if ($email === 'admin@darago.com' && $password === 'admin123') {
+    // Cek Role Admin Khusus
+    if ($email === 'admin@darago.com') {
         $_SESSION['role'] = 'admin';
-        $_SESSION['email'] = $email;
-        $_SESSION['nama'] = "Admin Dara";
         header("Location: admin/admin_dashboard.php");
         exit();
     }
@@ -299,9 +291,12 @@ $products_json = json_encode($products_array);
         .cart-table { width: 100%; border-collapse: collapse; }
         .cart-table th { text-align: left; padding-bottom: 15px; border-bottom: 2px solid #f0f0f0; color: #333; font-weight: 600; font-size: 14px;}
         .cart-table td { padding: 15px 0; border-bottom: 1px solid #f0f0f0; vertical-align: middle; }
+        
+        /* REVISI HALAMAN KERANJANG: Menambahkan rincian hitungan biaya transparan */
         .cart-sidebar { flex: 1; background: white; border-radius: 15px; padding: 25px; box-shadow: 0 5px 15px rgba(0,0,0,0.02); border: 1px solid #EFEFEF; }
         .summary-row { display: flex; justify-content: space-between; margin-bottom: 12px; font-size: 14px; color: #555;}
         .summary-total { display: flex; justify-content: space-between; padding-top: 15px; border-top: 2px dashed #eee; font-weight: 700; font-size: 18px; color: #3E2723;}
+
         .btn-lanjut-checkout { width: 100%; background: #B71C1C; color: white; border: none; border-radius: 50px; padding: 15px; font-weight: 600; font-size: 16px; margin-top: 25px; cursor: pointer; }
 
         /* === 6. HALAMAN CHECKOUT === */
@@ -320,6 +315,20 @@ $products_json = json_encode($products_array);
         .checkout-summary-box { flex: 1; background: white; border-radius: 15px; padding: 30px; box-shadow: 0 5px 15px rgba(0,0,0,0.02); border: 1px solid #EFEFEF;}
         .checkout-summary-title { font-size: 16px; font-weight: 700; margin-bottom: 15px; border-bottom: 1px solid #eee; padding-bottom: 10px;}
         .checkout-item { display: flex; justify-content: space-between; margin-bottom: 10px; font-size: 13px;}
+        .btn-bayar { width: 100%; background: #B71C1C; color: white; border: none; border-radius: 50px; padding: 15px; font-weight: 700; font-size: 16px; cursor: pointer; text-align: center; }
+
+        /* === 7. SIDE DRAWER PROFIL === */
+        .drawer-overlay { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0, 0, 0, 0.5); z-index: 1000; opacity: 0; visibility: hidden; transition: 0.3s ease; }
+        .drawer-overlay.active { opacity: 1; visibility: visible; }
+        .profile-drawer { position: fixed; top: 0; right: -33.33%; width: 33.33%; height: 100vh; background-color: #FEF9E7; z-index: 1001; transition: 0.3s ease-out; box-shadow: -5px 0 15px rgba(0,0,0,0.1); display: flex; flex-direction: column; padding: 30px 25px; }
+        .profile-drawer.active { right: 0; }
+        .drawer-header { display: flex; align-items: center; gap: 20px; margin-bottom: 30px; border-bottom: 1px solid #E4DCC4; padding-bottom: 20px;}
+        .drawer-avatar { width: 70px; height: 70px; background-color: #B71C1C; border-radius: 50%; display: flex; justify-content: center; align-items: center; font-size: 30px; color: white; }
+        .drawer-user-info h3 { color: #3E2723; font-size: 18px; margin-bottom: 5px; font-weight: 700; }
+        .drawer-close { position: absolute; top: 20px; right: 20px; font-size: 24px; cursor: pointer; color: #3E2723; background: none; border: none;}
+        .drawer-menu { display: flex; flex-direction: column; gap: 15px; flex-grow: 1; overflow-y: auto; padding-right: 5px; }
+        .drawer-menu-item { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; padding: 15px; background: white; border-radius: 12px; border: 1px solid #EFEFEF; color: #3E2723; }
+        .btn-logout-client { background: transparent; color: #B71C1C; border: 2px solid #B71C1C; border-radius: 50px; padding: 12px; font-weight: 600; font-size: 14px; cursor: pointer; text-align: center; margin-top: 15px;}
     </style>
 </head>
 <body>
@@ -438,6 +447,7 @@ $products_json = json_encode($products_array);
                         </table>
                     </div>
                 </div>
+                
                 <div class="cart-sidebar">
                     <div class="summary-row"><span>Subtotal Produk</span><span id="cart-subtotal">Rp 0</span></div>
                     <div class="summary-row" id="cart-ongkir-row"><span>Ongkos Kirim</span><span id="cart-ongkir-text">Rp 15.000</span></div>
@@ -476,10 +486,12 @@ $products_json = json_encode($products_array);
                 </div>
                 
                 <div class="checkout-summary-box">
-                    <div class="checkout-summary-title">Order Summary</div>
+                    <div class="checkout-summary-title">Ringkasan Pesanan</div>
                     <div class="checkout-item-list" id="checkout-item-list" style="margin-bottom: 15px;"></div>
+                    
                     <div style="display:flex; justify-content:space-between; margin-bottom:10px; font-size:14px; color:#555;"><span>Subtotal Produk</span><span id="checkout-subtotal">Rp 0</span></div>
                     <div style="display:flex; justify-content:space-between; margin-bottom:15px; font-size:14px; color:#555;"><span>Ongkos Kirim</span><span>Rp 15.000</span></div>
+                    
                     <div style="display:flex; justify-content:space-between; margin-bottom:20px; font-weight:700; font-size:16px; border-top: 2px dashed #eee; padding-top:15px;"><span>Total Pembayaran</span><span id="checkout-grandtotal">Rp 0</span></div>
                     <button type="submit" class="btn-bayar">Bayar Sekarang</button>
                 </div>
@@ -535,7 +547,7 @@ $products_json = json_encode($products_array);
             </div>
         </div>
         
-        <a href="?action=logout" class="btn-logout-client" style="text-decoration:none;">Keluar / Logout</a>
+        <a href="?action=logout" class="btn-logout-client" style="text-decoration:none;">Keluar</a>
     </div>
 
     <script>
@@ -703,6 +715,7 @@ $products_json = json_encode($products_array);
             saveCartToStorage();
         }
 
+        // REVISI PENOTALAN TRANSPARAN SISI KERANJANG BELANJA
         function renderCartPage() {
             const tbody = document.getElementById('cart-table-body');
             tbody.innerHTML = cartItems.length ? '' : '<tr><td colspan="6" style="text-align:center; padding:30px;">Keranjang kosong</td></tr>';
@@ -727,6 +740,7 @@ $products_json = json_encode($products_array);
                 checkAllNode.checked = cartItems.length > 0 && cartItems.every(item => item.selected);
             }
             
+            // Set hitungan dinamis transparan pada Keranjang
             document.getElementById('cart-subtotal').textContent = formatRupiah(subtotal);
             if (subtotal > 0) {
                 document.getElementById('cart-ongkir-text').textContent = "Rp 15.000";
@@ -739,6 +753,7 @@ $products_json = json_encode($products_array);
 
         function proceedToCheckoutFromCart() { itemsToCheckout = cartItems.filter(i => i.selected); if(itemsToCheckout.length) goToCheckout(); else alert('Pilih produk dulu!'); }
         
+        // REVISI PENOTALAN TRANSPARAN SISI CHECKOUT SUMMARY
         function renderCheckoutPage() {
             const list = document.getElementById('checkout-item-list');
             list.innerHTML = ''; let sub = 0;
@@ -754,10 +769,12 @@ $products_json = json_encode($products_array);
                     </div>`; 
             });
             
+            // Set hitungan dinamis transparan pada Checkout Form
             document.getElementById('checkout-subtotal').textContent = formatRupiah(sub);
             document.getElementById('checkout-grandtotal').textContent = formatRupiah(sub + 15000);
         }
 
+        // KELOLA FOOTER COKLAT MI BURUNG DARA
         function renderFooter(id) { 
             const footerContainer = document.getElementById(id);
             if(footerContainer) {
@@ -772,11 +789,13 @@ $products_json = json_encode($products_array);
             }
         }
 
+        // KELOLA SINKRONISASI UTAMA DOM
         document.addEventListener("DOMContentLoaded", () => {
             loadCartFromStorage(); 
             if(products.length > 0) updateDisplay();
             renderFooter('beranda-footer-container');
 
+            // BINDING EVENT LISTENER UNTUK SORTING
             const sortSelect = document.getElementById('sort-select');
             if(sortSelect) {
                 sortSelect.addEventListener('change', function() {
@@ -785,6 +804,7 @@ $products_json = json_encode($products_array);
                 });
             }
 
+            // BINDING EVENT LISTENER SEARCH
             const searchInput = document.getElementById('search-input');
             const searchBtn = document.getElementById('search-btn');
             
